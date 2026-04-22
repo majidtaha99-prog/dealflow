@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/scrape.js": { "maxDuration": 30 },
+    "api/claude.js": { "maxDuration": 60 },
+    "api/health.js": { "maxDuration": 10 }
+  }
+}
