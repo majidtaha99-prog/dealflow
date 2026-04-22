@@ -345,7 +345,7 @@ export default function DealFlow() {
               display: "flex", alignItems: "center", gap: 8, padding: "5px 14px 5px 8px",
               borderRadius: 20, background: T.accentDim, border: `1px solid ${T.accentBorder}`,
             }}>
-              <Avatar name={selected.name || selected.handle} size={22} />
+              <Avatar name={selected.name || selected.handle} src={selected.profilePic} size={22} />
               <span style={{ fontSize: 12, fontWeight: 600, color: T.accent }}>@{selected.handle}</span>
             </div>
           )}
@@ -401,13 +401,32 @@ export default function DealFlow() {
 }
 
 // ─── SHARED COMPONENTS ───
-function Avatar({ name, size = 40, gradient }) {
+function Avatar({ name, size = 40, gradient, src }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const colors = [
     ["#a78bfa","#818cf8"], ["#f472b6","#a78bfa"], ["#34d399","#22d3ee"],
     ["#fbbf24","#f97316"], ["#60a5fa","#a78bfa"], ["#fb7185","#fbbf24"],
   ];
   const idx = (name || "").split("").reduce((a, c) => a + c.charCodeAt(0), 0) % colors.length;
   const [c1, c2] = gradient || colors[idx];
+
+  // If a real profile picture URL is provided and loads, show it.
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name || "profile"}
+        onError={() => setImgFailed(true)}
+        style={{
+          width: size, height: size, borderRadius: size * 0.3, flexShrink: 0,
+          objectFit: "cover", background: `linear-gradient(135deg, ${c1}, ${c2})`,
+          border: `1px solid ${T.border}`,
+        }}
+      />
+    );
+  }
+
+  // Fallback: gradient with first letter (works forever, offline, etc.)
   return (
     <div style={{
       width: size, height: size, borderRadius: size * 0.3, flexShrink: 0,
@@ -578,8 +597,86 @@ function ProfilesTab({ influencers, selectedId, onSelect, onAdd, onUpdate, onRem
   const [quickHandle, setQuickHandle] = useState("");
   const [quickPlatform, setQuickPlatform] = useState("Instagram");
   const [fetching, setFetching] = useState(false);
+  const [showJsonImport, setShowJsonImport] = useState(false);
+  const [jsonText, setJsonText] = useState("");
+  const jsonFileRef = useRef(null);
   const blank = { handle: "", name: "", followers: "", engagement: "", avgViews: "", avgLikes: "", avgComments: "", email: "", bio: "", location: "", topPlatform: "Instagram", niche: "Lifestyle", website: "" };
   const [form, setForm] = useState(blank);
+
+  // Import from Replit scraper JSON — paste or drag a .json file.
+  // This is the reliable path when Vercel's IP gets rate-limited by Instagram.
+  // Expected shape matches /mnt/project/scrape.js output (also what the Replit
+  // Social Data Scraper exports).
+  const importFromJson = (rawText) => {
+    let data;
+    try {
+      data = typeof rawText === "string" ? JSON.parse(rawText) : rawText;
+    } catch (e) {
+      notify("Invalid JSON — check for typos or missing braces", "error");
+      return;
+    }
+
+    // Accept either a single object or an array (Apify returns arrays)
+    if (Array.isArray(data)) data = data[0];
+    if (!data || typeof data !== "object") {
+      notify("JSON is empty or not an object", "error");
+      return;
+    }
+
+    const h = String(data.handle || data.username || "").replace(/^@/, "").trim();
+    if (!h) {
+      notify("JSON is missing 'handle' or 'username' field", "error");
+      return;
+    }
+
+    // Map Replit scraper JSON shape (our scrape.js + Apify share this shape)
+    const platformMap = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", twitter: "Twitter/X", x: "Twitter/X" };
+    const topPlatform = platformMap[String(data.platform || "").toLowerCase()] || "Instagram";
+
+    const followers = parseInt(data.followers ?? data.followersCount) || 0;
+    const engagement = parseFloat(data.engagementPercent ?? data.engagement) || 0;
+    const avgLikes = parseInt(data.avgLikes) || 0;
+    const avgComments = parseInt(data.avgComments) || 0;
+    const avgViews = parseInt(data.avgViews) || 0;
+
+    const inf = {
+      handle: h,
+      name: data.fullName || data.full_name || data.name || h,
+      followers,
+      engagement,
+      avgViews,
+      avgLikes,
+      avgComments,
+      email: data.email || data.businessEmail || "",
+      bio: data.bio || data.biography || "",
+      location: data.location || "",
+      topPlatform,
+      niche: data.niche || "Lifestyle",
+      website: data.website || data.externalUrl || "",
+      profilePic: data.profilePictureUrl || data.profile_pic_url_hd || data.profilePicUrlHD || data.profilePicUrl || "",
+      verified: !!(data.isVerified ?? data.verified),
+      following: parseInt(data.following ?? data.followsCount) || 0,
+      postsCount: parseInt(data.postsCount) || 0,
+      recentPosts: Array.isArray(data.recentPosts) ? data.recentPosts : [],
+    };
+
+    onAdd(inf);
+    setJsonText("");
+    setShowJsonImport(false);
+    setQuickHandle("");
+    const postCount = inf.recentPosts.length;
+    notify(`✓ @${h} imported — ${fmtNum(followers)} followers${postCount ? `, ${postCount} recent posts` : ""}`);
+  };
+
+  const handleJsonFile = (e) => {
+    const file = (e.target.files || e.dataTransfer?.files || [])[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => importFromJson(ev.target.result);
+    reader.onerror = () => notify("Couldn't read the JSON file", "error");
+    reader.readAsText(file);
+    if (e.target) e.target.value = "";
+  };
 
   // Auto-Fetch: POST /api/scrape (Replit-style Instagram web_profile_info).
   // Surfaces real errors so you can see what's failing instead of silently
@@ -714,10 +811,14 @@ function ProfilesTab({ influencers, selectedId, onSelect, onAdd, onUpdate, onRem
     <div style={{ animation: "fadeUp 0.4s cubic-bezier(0.16,1,0.3,1)" }}>
       <SectionHeader title="Influencer Profiles" subtitle={`${influencers.length} creator${influencers.length !== 1 ? "s" : ""} managed`} />
 
-      {/* Quick Add — Just @ and Platform */}
+      {/* Quick Add — Two reliable paths */}
       <Card animate style={{ marginBottom: 16, border: `1px solid ${T.accentBorder}`, padding: 18 }}>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: T.white, margin: "0 0 4px" }}>⚡ Quick Add — AI Auto-Populate</h3>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 14px" }}>Just enter an @ handle and platform. AI will find their follower count, engagement, views, likes, bio, niche, email, location — everything.</p>
+        <h3 style={{ fontSize: 15, fontWeight: 700, color: T.white, margin: "0 0 4px" }}>⚡ Quick Add Creator</h3>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 14px" }}>
+          <strong style={{ color: T.green }}>Fastest & free:</strong> paste JSON from the Replit scraper below. Or try Auto-Fetch (works when Instagram doesn't rate-limit our server).
+        </p>
+
+        {/* Primary row: Auto-Fetch */}
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: 2, minWidth: 180 }}>
             <Input label="@ Handle" value={quickHandle} onChange={setQuickHandle} placeholder="radibarakat" />
@@ -726,14 +827,49 @@ function ProfilesTab({ influencers, selectedId, onSelect, onAdd, onUpdate, onRem
             <Select label="Platform" value={quickPlatform} onChange={setQuickPlatform} options={PLATFORMS} />
           </div>
           <Btn onClick={autoFetch} disabled={fetching} variant="success" style={{ height: 40 }}>
-            {fetching ? <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ animation: "spin 1s linear infinite", display: "inline-block" }}>◐</span> Fetching...</span> : "⚡ Auto-Fetch Profile"}
+            {fetching ? <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ animation: "spin 1s linear infinite", display: "inline-block" }}>◐</span> Fetching...</span> : "⚡ Auto-Fetch"}
           </Btn>
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          <Btn variant="ghost" size="xs" onClick={() => { setShowForm(!showForm); setEditId(null); setForm(blank); }}>
+
+        {/* Secondary row: Import JSON + manual toggle */}
+        <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+          <Btn variant={showJsonImport ? "primary" : "secondary"} size="sm" onClick={() => { setShowJsonImport(!showJsonImport); setShowForm(false); }}>
+            📋 {showJsonImport ? "Hide JSON Import" : "Paste Replit JSON"}
+          </Btn>
+          <input ref={jsonFileRef} type="file" accept=".json,application/json" onChange={handleJsonFile} style={{ display: "none" }} />
+          <Btn variant="secondary" size="sm" onClick={() => jsonFileRef.current?.click()}>
+            ↑ Upload .json File
+          </Btn>
+          <Btn variant="ghost" size="sm" onClick={() => { setShowForm(!showForm); setShowJsonImport(false); setEditId(null); setForm(blank); }}>
             Or add manually ↓
           </Btn>
         </div>
+
+        {/* JSON paste area (expandable) */}
+        {showJsonImport && (
+          <div style={{ marginTop: 14, padding: 12, background: "rgba(255,255,255,0.02)", borderRadius: T.radiusXs, border: `1px solid ${T.border}` }}>
+            <div style={{ fontSize: 11, color: T.textMuted, marginBottom: 8, lineHeight: 1.5 }}>
+              Paste the full JSON output from your Replit Social Data Scraper (the <code style={{ color: T.accent, fontFamily: T.mono, background: T.accentDim, padding: "1px 5px", borderRadius: 3 }}>radibarakat-data.json</code> style file). Includes profile pic, last 6 posts, bio, and engagement — everything for a full media kit.
+            </div>
+            <textarea
+              value={jsonText}
+              onChange={e => setJsonText(e.target.value)}
+              placeholder='{"handle":"radibarakat","fullName":"Radi","followers":100483,"engagementPercent":5.73,...}'
+              style={{
+                width: "100%", minHeight: 140, padding: "10px 12px",
+                borderRadius: T.radiusXs, background: "rgba(0,0,0,0.3)",
+                border: `1px solid ${T.border}`, color: T.white,
+                fontSize: 11, fontFamily: T.mono, resize: "vertical", outline: "none",
+              }}
+            />
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <Btn variant="success" size="sm" onClick={() => importFromJson(jsonText)} disabled={!jsonText.trim()}>
+                ✓ Import Creator
+              </Btn>
+              <Btn variant="ghost" size="sm" onClick={() => setJsonText("")}>Clear</Btn>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Manual Form (collapsed by default) */}
@@ -781,7 +917,7 @@ function ProfilesTab({ influencers, selectedId, onSelect, onAdd, onUpdate, onRem
               }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", gap: 14, alignItems: "center", minWidth: 0 }}>
-                  <Avatar name={inf.name || inf.handle} size={48} />
+                  <Avatar name={inf.name || inf.handle} src={inf.profilePic} size={48} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: T.white }}>{inf.name || inf.handle}</h3>
@@ -1007,6 +1143,49 @@ function MediaKitTab({ influencer, onUpdate, preview, setPreview, notify }) {
       <SectionHeader title="Media Kit Studio" subtitle={`Creating kit for @${influencer.handle}`}
         right={<Btn variant="success" onClick={() => setPreview(true)}>⚡ Generate Media Kit</Btn>} />
 
+      {/* Recent Posts grid — shown when creator was imported via JSON */}
+      {influencer.recentPosts && influencer.recentPosts.length > 0 && (
+        <Card animate style={{ marginBottom: 16, padding: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            {influencer.profilePic && (
+              <Avatar name={influencer.name || influencer.handle} src={influencer.profilePic} size={44} />
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: T.white, margin: 0 }}>Recent Posts — @{influencer.handle}</h3>
+              <p style={{ fontSize: 11, color: T.textMuted, margin: "2px 0 0" }}>
+                {influencer.recentPosts.length} posts imported · will auto-populate your media kit
+              </p>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 8 }}>
+            {influencer.recentPosts.slice(0, 6).map((p, i) => (
+              <a key={i} href={p.url || "#"} target="_blank" rel="noreferrer"
+                style={{
+                  position: "relative", aspectRatio: "1/1", borderRadius: T.radiusXs,
+                  overflow: "hidden", background: "rgba(255,255,255,0.04)",
+                  border: `1px solid ${T.border}`, display: "block",
+                  textDecoration: "none",
+                }}>
+                {p.thumbnailUrl && (
+                  <img src={p.thumbnailUrl} alt="" referrerPolicy="no-referrer"
+                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    onError={(e) => { e.target.style.display = "none"; }} />
+                )}
+                <div style={{
+                  position: "absolute", bottom: 0, left: 0, right: 0,
+                  padding: "6px 8px", background: "linear-gradient(transparent, rgba(0,0,0,0.85))",
+                  fontSize: 10, color: "#fff", fontFamily: T.mono, display: "flex", gap: 6, flexWrap: "wrap",
+                }}>
+                  {p.likes != null && <span>♥ {fmtNum(p.likes)}</span>}
+                  {p.comments != null && <span>💬 {fmtNum(p.comments)}</span>}
+                  {p.views != null && p.views > 0 && <span>▶ {fmtNum(p.views)}</span>}
+                </div>
+              </a>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {/* Screenshot Upload + AI Analyzer */}
       <Card animate style={{ marginBottom: 16, border: `1px solid ${dragOver ? T.accent : T.greenBorder}`, transition: "border 0.2s" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
@@ -1223,8 +1402,16 @@ function FullMediaKit({ influencer, rate, screenshots, aiResults, onBack }) {
   const kitRef = useRef(null);
   const profilePhotoRef = useRef(null);
   const contentPhotoRef = useRef(null);
-  const [profilePhoto, setProfilePhoto] = useState(null);
-  const [contentPhotos, setContentPhotos] = useState([]);
+
+  // Auto-seed photos from imported JSON: profile pic + recent post thumbnails.
+  // User uploads still override (setProfilePhoto/setContentPhotos below).
+  const [profilePhoto, setProfilePhoto] = useState(influencer.profilePic || null);
+  const [contentPhotos, setContentPhotos] = useState(
+    (influencer.recentPosts || [])
+      .map(p => p.thumbnailUrl)
+      .filter(Boolean)
+      .slice(0, 6)
+  );
   const tpl = MK_TEMPLATES[tplIdx];
   const reach = Math.round(influencer.followers * (influencer.engagement / 100) * 3);
   const tier = tierLabel(influencer.followers);

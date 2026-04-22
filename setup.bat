@@ -1,6 +1,5 @@
 @echo off
 REM DealFlow — one-command setup for Windows
-REM Run this by double-clicking from inside the dealflow folder.
 
 echo.
 echo 🚀 DealFlow Setup
@@ -24,7 +23,7 @@ if errorlevel 1 (
 echo ✓ Git installed
 
 echo.
-echo 📦 Installing dependencies (this takes ~30 seconds)...
+echo 📦 Installing dependencies (~30 seconds)...
 call npm install
 if errorlevel 1 (
   echo ❌ npm install failed
@@ -44,7 +43,7 @@ if not exist .git (
 git add .
 git diff --staged --quiet
 if errorlevel 1 (
-  git commit -m "Initial DealFlow v3 commit" >nul
+  git commit -m "Initial DealFlow v3.1 commit" >nul
   echo    → Created first commit
 ) else (
   echo    → No changes to commit
@@ -54,31 +53,22 @@ echo.
 echo ✅ Local setup complete!
 echo.
 echo ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-echo 📋 YOUR NEXT STEPS
+echo 📋 NEXT STEPS
 echo ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 echo.
-echo 1. Create a GitHub repo: https://github.com/new
-echo    Name: dealflow  (private recommended)
-echo    Do NOT add README or .gitignore (we already have them)
+echo 1. GitHub repo: https://github.com/new
+echo    Name: dealflow  ^|  Don't add README or .gitignore
 echo.
-echo 2. Run these two commands (replace YOUR_USERNAME):
+echo 2. Push (replace YOUR_USERNAME):
 echo.
 echo    git remote add origin https://github.com/YOUR_USERNAME/dealflow.git
+echo    git branch -M main
 echo    git push -u origin main
 echo.
-echo 3. Deploy on Vercel: https://vercel.com/new
-echo    Import the dealflow repo (framework: Vite, auto-detected)
-echo    Click Deploy — takes ~60 seconds
+echo 3. Deploy: https://vercel.com/new → Import → Deploy
 echo.
-echo 4. Vercel → Settings → Environment Variables → Add New
-echo    Key:   ANTHROPIC_API_KEY
-echo    Value: sk-ant-... (from https://console.anthropic.com/settings/keys)
-echo    Save
+echo 4. Add creator: Profiles → 📋 Paste Replit JSON
 echo.
-echo 5. Deployments → ⋯ menu on latest → Redeploy
-echo.
-echo 6. Verify: https://YOUR-APP.vercel.app/api/health
-echo.
-echo Full guide: see DEPLOY.md
+echo Full guide: DEPLOY.md
 echo.
 pause

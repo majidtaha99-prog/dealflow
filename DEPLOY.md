@@ -1,240 +1,169 @@
-# DealFlow — Step-by-Step Deploy Guide
+# DealFlow — Deploy Guide
 
-**Goal:** get Auto-Fetch and Media Kit AI both working on a live Vercel URL in under 10 minutes.
-
----
-
-## What changed in this version
-
-Your previous version failed silently — Auto-Fetch said "Couldn't auto-fetch" and Media Kit AI said "Analysis failed" with no clue why.
-
-**This version surfaces the real error in the toast** (and full details in browser console). You'll see things like:
-
-- `⚠️ /api/scrape not found — are you running vercel dev locally, or is the deploy live?` → your routes aren't deployed
-- `⚠️ ANTHROPIC_API_KEY not set on Vercel` → missing env var
-- `Instagram is rate-limiting (429). Try again in a few minutes.` → temporary, not your fault
-
-I also added a `/api/health` diagnostic endpoint you can visit in a browser to instantly verify everything is wired up.
+**Goal:** get DealFlow live on Vercel in ~5 minutes. Then use JSON paste to add creators — it works every time.
 
 ---
 
-## Files in this bundle
+## What changed in v3.1
 
+You already saw that Auto-Fetch gets "429 rate-limited" on Vercel. That's because Instagram blocks Vercel's datacenter IPs. Your Replit scraper works because its IPs aren't on Instagram's blocklist.
+
+**The fix:** DealFlow v3.1 adds a **"📋 Paste Replit JSON"** button on the Profiles tab. You run your existing Replit scraper, copy the JSON it outputs, paste it into DealFlow. Done.
+
+The imported creator gets:
+- Real profile picture (from Instagram CDN)
+- Last 6 posts with thumbnails → auto-populated in media kit
+- Follower count, engagement %, avg likes/views/comments
+- Bio, website, verified badge
+- Auto-detected niche
+
+All free. No rate limits. No API keys.
+
+---
+
+## Deploy steps
+
+### Step 1 — Run the setup script
+
+From inside the extracted `dealflow-final` folder:
+
+**Mac/Linux:**
+```bash
+./setup.sh
 ```
-App.jsx              → src/App.jsx          (replace your existing one)
-api/scrape.js        → api/scrape.js        (IG/TikTok/YT/X scraper)
-api/claude.js        → api/claude.js        (Anthropic proxy)
-api/health.js        → api/health.js        (diagnostic endpoint — NEW)
-vercel.json          → vercel.json          (function timeouts — NEW)
+
+**Windows:** double-click `setup.bat`
+
+This installs npm packages, initializes git, creates your first commit.
+
+If `./setup.sh` errors with "permission denied":
+```bash
+chmod +x setup.sh
+./setup.sh
 ```
 
----
+### Step 2 — Create an empty GitHub repo
 
-## Deploy steps (from scratch)
+1. Go to https://github.com/new
+2. Name: `dealflow` (or anything)
+3. Private recommended
+4. **Don't check** "Add a README" or "Add .gitignore" — we already have them
+5. Click **Create repository**
 
-### Step 1 — Get your Anthropic API key
+### Step 3 — Push
 
-1. Go to <https://console.anthropic.com/>
-2. Sign in → **Settings → API Keys → Create Key**
-3. Name it `dealflow-vercel`, copy the `sk-ant-...` value somewhere safe
-
-You need this for the Media Kit AI analyzer only. Auto-Fetch works without it.
-
-### Step 2 — Put the files in your repo
-
-From the folder where you extracted this bundle:
+Replace `YOUR_USERNAME` with your actual GitHub username:
 
 ```bash
-cd /path/to/your/dealflow-repo
-
-# Replace the main app
-cp /path/to/App.jsx src/App.jsx
-
-# Create the api folder and drop in the three functions
-mkdir -p api
-cp /path/to/api/scrape.js api/scrape.js
-cp /path/to/api/claude.js api/claude.js
-cp /path/to/api/health.js api/health.js
-
-# Drop in vercel.json at the project root
-cp /path/to/vercel.json vercel.json
+git remote add origin https://github.com/YOUR_USERNAME/dealflow.git
+git branch -M main
+git push -u origin main
 ```
 
-Your repo layout should now look like:
+When prompted for a password, use a **Personal Access Token**, not your GitHub password:
+1. Go to https://github.com/settings/tokens/new
+2. Name: `dealflow-deploy`
+3. Expiration: 90 days
+4. Check the `repo` box
+5. Generate token, copy the `ghp_...` value
+6. Paste as the password when Terminal asks
 
+### Step 4 — Deploy on Vercel
+
+1. Go to https://vercel.com/new
+2. Sign in with GitHub
+3. Find your `dealflow` repo → click **Import**
+4. Framework: **Vite** (auto-detected)
+5. Click **Deploy** → 60 seconds
+
+You'll get a URL like `dealflow-abc123.vercel.app`. Open it.
+
+### Step 5 — (Optional) Media Kit AI
+
+Only needed if you want the AI screenshot analyzer. Skip if you don't.
+
+1. Get a key at https://console.anthropic.com/settings/keys
+2. Add $5 credit at https://console.anthropic.com/settings/billing
+3. In Vercel project → **Settings → Environment Variables → Add New**
+   - Key: `ANTHROPIC_API_KEY`
+   - Value: your `sk-ant-...` key
+   - Environments: Production, Preview, Development
+   - Save
+4. **Deployments** tab → latest → ⋯ → **Redeploy** (required for env var to apply)
+
+---
+
+## First creator — import Radi with JSON paste
+
+This takes 20 seconds.
+
+1. Open your Replit Social Data Scraper: https://replit.com/@MJT99/Social-Data-Scraper
+2. Run it on `radibarakat` — it outputs JSON
+3. Copy the entire JSON output
+4. Open your DealFlow app → Profiles tab
+5. Click **📋 Paste Replit JSON**
+6. Paste
+7. Click **✓ Import Creator**
+
+You should see: `✓ @radibarakat imported — 100.5K followers, 6 recent posts`
+
+Click on Radi's card, go to **Media Kit Studio** — his profile pic and 6 post thumbnails are already there. Click **⚡ Generate Media Kit** and you have a finished media kit.
+
+---
+
+## Verify deployment worked
+
+Open in browser:
 ```
-dealflow-repo/
-├── api/
-│   ├── scrape.js
-│   ├── claude.js
-│   └── health.js
-├── src/
-│   ├── App.jsx
-│   └── main.jsx
-├── index.html
-├── package.json
-├── vercel.json       ← NEW
-└── vite.config.js
-```
-
-### Step 3 — Commit and push
-
-```bash
-git add .
-git commit -m "DealFlow v3 — working Auto-Fetch + Media Kit AI"
-git push
-```
-
-### Step 4 — Deploy to Vercel
-
-**If you already have the project on Vercel:** pushing triggers a deploy. Skip to Step 5.
-
-**First time:**
-
-1. Go to <https://vercel.com/new>
-2. Import your GitHub repo
-3. Framework preset: **Vite** (auto-detected)
-4. Click **Deploy** — it'll take ~60 seconds
-5. Note your URL, e.g. `dealflow-abc123.vercel.app`
-
-### Step 5 — Add the ANTHROPIC_API_KEY env var
-
-1. In Vercel dashboard → your project → **Settings → Environment Variables**
-2. Click **Add New**
-3. Key: `ANTHROPIC_API_KEY`
-4. Value: paste your `sk-ant-...` key from Step 1
-5. Apply to: **Production, Preview, Development** (check all three)
-6. Click **Save**
-
-### Step 6 — Redeploy so the env var takes effect
-
-**Important:** env vars added after a deploy don't apply to that deploy. You must redeploy.
-
-1. Go to **Deployments** tab
-2. Click the `⋯` menu on the latest deployment → **Redeploy**
-3. Wait ~60 seconds
-
-### Step 7 — Verify everything works
-
-**Test 1 — Health check (instant diagnostic)**
-
-Open in your browser:
-```
-https://your-app.vercel.app/api/health
+https://YOUR-APP.vercel.app/api/health
 ```
 
-You should see:
+Should return:
 ```json
 {
   "ok": true,
-  "hasAnthropicKey": true,
-  "notes": ["✓ ANTHROPIC_API_KEY is set — Media Kit AI should work."]
+  "hasAnthropicKey": true or false,
+  "notes": [...]
 }
 ```
 
-- `hasAnthropicKey: false`? → Go back to Step 5 and Step 6
-- Get a 404? → Your `api/` folder isn't being deployed. Check your git commit actually included it
-
-**Test 2 — Auto-Fetch a real profile**
-
-Open your app. On the Profiles tab:
-
-1. Enter `radibarakat` in the handle field
-2. Platform: Instagram
-3. Click **⚡ Auto-Fetch Profile**
-4. Within ~5 seconds you should see toast: `✓ @radibarakat — 14.2K followers, 5.8% engagement`
-
-**If it fails, the toast tells you exactly why.** Examples:
-
-| Toast says | Meaning |
-|---|---|
-| `✓ @handle — X followers` | Working 🎉 |
-| `@handle — Profile does not exist on Instagram` | Typo in handle |
-| `Instagram is rate-limiting (429)` | Wait 5 minutes, try again |
-| `⚠️ /api/scrape not found` | `api/` folder didn't deploy |
-| `Scrape failed: ...` | Other — check Vercel function logs |
-
-**Test 3 — Media Kit AI**
-
-1. Select the influencer you just added
-2. Go to **Media Kit** tab
-3. Upload an Instagram Insights / TikTok Analytics screenshot
-4. Click **🧠 Analyze with AI**
-5. Within ~30 seconds, fields auto-populate with extracted data
+- 404? → your `api/` folder didn't push to GitHub. Run `git ls-files api/` locally to check
+- Works? → deploy is healthy
 
 ---
 
 ## Troubleshooting
 
-### "⚠️ /api/scrape not found" or "⚠️ /api/claude not found"
+### "JSON is missing handle or username field"
 
-Your `api/` folder isn't in the deploy. Check:
+You copied a partial JSON or the wrong level. Make sure you copy from the outermost `{` to the outermost `}`. If your Replit output is nested (e.g. `{"data": {...}}`), only copy the inner object — or improve the exporter.
 
-```bash
-git ls-files api/
-```
+### "Invalid JSON — check for typos"
 
-Should show all 3 files. If empty, run:
+Browser copy/paste sometimes mangles quotes. Try using the **↑ Upload .json File** button instead — saves the JSON as a file and uploads it.
 
-```bash
-git add api/
-git commit -m "Add api folder"
-git push
-```
+### Profile picture doesn't load
 
-### "ANTHROPIC_API_KEY not set"
+Instagram CDN URLs expire after ~24 hours. Either re-run the scraper and re-import, or use Media Kit Studio's manual photo upload to save your own copy.
 
-Even after setting it and redeploying, verify with `/api/health`. If it still says `hasAnthropicKey: false`:
+### Auto-Fetch still says 429
 
-1. Check env var is spelled exactly `ANTHROPIC_API_KEY` (no typos, no quotes)
-2. Ensure it's applied to **Production** environment
-3. Trigger a fresh deploy: **Deployments → ⋯ → Redeploy**
+Expected. Vercel IPs are blocked by Instagram. Use JSON paste instead — that's why it exists.
 
-### Instagram returns 429 repeatedly
+### I want Auto-Fetch to actually work someday
 
-Instagram rate-limits by IP. Vercel's serverless functions run on shared IPs that sometimes get flagged. Options:
+Two options:
+1. **Apify free tier** ($5/mo free credit, ~1,900 profiles/month): sign up at https://console.apify.com, get API token, add `APIFY_TOKEN` env var in Vercel, redeploy. The scraper code already supports this — it'll check for the env var automatically.
+2. **Self-host on Replit-style IPs** — move `/api/scrape` to a platform whose IPs Instagram doesn't block.
 
-1. Wait 10-15 minutes, try again
-2. Try a different handle to see if it's just that profile
-3. As a workaround, use manual entry with "Or add manually ↓"
-
-### Local dev — how to test `/api/*` locally
-
-Plain `npm run dev` does **not** serve `/api/*` routes. Use Vercel's local dev server:
-
-```bash
-npm install -g vercel      # one-time
-cd your-repo
-vercel login               # one-time
-vercel link                # one-time, picks your project
-vercel env pull            # one-time, pulls env vars locally
-vercel dev                 # every time — replaces npm run dev
-```
-
-Now `http://localhost:3000/api/health` works.
-
-### Check function logs for deeper debugging
-
-Vercel dashboard → your project → **Logs** tab. Filter by `/api/scrape` or `/api/claude`. You'll see every request, its response time, and any stack traces.
+But honestly, JSON paste is faster than either because you can queue up 10 creators in Replit and import them in a row. No rate limits on your side.
 
 ---
 
-## Cost
+## Costs
 
-- **Vercel Hobby plan:** free. 100 GB-hours of function runtime/month = ~500K Auto-Fetch calls, way more than you'll use.
-- **Anthropic API:** pay-per-use. Media Kit AI uses `claude-sonnet-4` at about $0.01-0.03 per analysis (5 screenshots). Budget ~$5-10/month for heavy use.
+- Vercel Hobby: $0
+- Anthropic API (optional): ~$0.01-0.03 per Media Kit analysis
+- Replit scraper: $0 (your existing app)
 
----
-
-## What's in the UI now
-
-| Tab | What's there |
-|---|---|
-| **Profiles** | Auto-Fetch (real `/api/scrape`) + manual add + profile cards |
-| **Media Kit** | Screenshot upload, AI analyzer (real `/api/claude`), full media kit preview |
-| **Deal Finder** | Rate Card Panel (2026 pricing) + brand matching + email draft generator |
-| **Outreach** | Brand lookup, **Deal Terms Builder**, mass email templates, contact CSV import |
-| **Pipeline** | Kanban + list view for deal tracking |
-| **Campaign** | Focused sprint view: one creator, MTD earned vs $5K goal, stale-deal alerts |
-
-Open `https://your-app.vercel.app/api/health` any time to verify deployment health.
+**Total: $0** unless you enable Media Kit AI.
