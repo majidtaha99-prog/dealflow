@@ -288,6 +288,7 @@ export default function DealFlow() {
     { id: "mediakit", label: "Media Kit", shortLabel: "Kit" },
     { id: "deals", label: "Deal Finder", shortLabel: "Deals" },
     { id: "outreach", label: "Outreach", shortLabel: "Outreach" },
+    { id: "queue", label: "📧 Queue", shortLabel: "Queue" },
     { id: "pipeline", label: "Pipeline", shortLabel: "Pipeline" },
     { id: "campaign", label: "Campaign", shortLabel: "Campaign" },
   ];
@@ -376,6 +377,7 @@ export default function DealFlow() {
           {tab === "mediakit" && <MediaKitTab influencer={selected} onUpdate={updateInfluencer} preview={showMediaKitPreview} setPreview={setShowMediaKitPreview} notify={notify} />}
           {tab === "deals" && <DealsTab influencer={selected} deals={deals} onAddDeal={addDeal} notify={notify} />}
           {tab === "outreach" && <OutreachTab influencer={selected} deals={deals} onAddDeal={addDeal} onUpdateDeal={updateDeal} notify={notify} />}
+          {tab === "queue" && <OutreachQueueTab influencer={selected} deals={deals} onAddDeal={addDeal} notify={notify} />}
           {tab === "pipeline" && <PipelineTab influencers={influencers} deals={deals} onUpdateDeal={updateDeal} onRemoveDeal={removeDeal} notify={notify} />}
           {tab === "campaign" && <CampaignTab influencers={influencers} deals={deals} onUpdateDeal={updateDeal} selectedId={selectedId} onSelect={setSelectedId} notify={notify} />}
         </div>
@@ -417,6 +419,8 @@ function Avatar({ name, size = 40, gradient, src }) {
         src={src}
         alt={name || "profile"}
         onError={() => setImgFailed(true)}
+        referrerPolicy="no-referrer"
+        loading="lazy"
         style={{
           width: size, height: size, borderRadius: size * 0.3, flexShrink: 0,
           objectFit: "cover", background: `linear-gradient(135deg, ${c1}, ${c2})`,
@@ -3326,6 +3330,494 @@ function CampaignTab({ influencers, deals, onUpdateDeal, selectedId, onSelect, n
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════
+// OUTREACH QUEUE — The money-making machine
+// Pre-seeded with 20 brands tiered by fit from RADI-CAMPAIGN-1.md.
+// For each brand: personalized pitch, target deliverable, target price.
+// Click "📧 Open in Gmail" to launch a pre-filled compose window.
+// Click "Mark Sent" to log to pipeline automatically.
+// ═══════════════════════════════════════════════════════════
+
+// Built from RADI-CAMPAIGN-1.md Tier A/B/C targets + the 3 pitch templates.
+// Each entry includes email addresses to try, the right template (A/B/C),
+// target deliverable, target price, and the specific pitch-angle hook.
+const OUTREACH_BRANDS = [
+  // TIER A — MENA native, highest close rate, premium pricing
+  { id: "anghami", name: "Anghami", tier: "A", industry: "Music Streaming", emails: ["partnerships@anghami.com", "brand@anghami.com", "influencers@anghami.com"], template: "retainer", deliverable: "Monthly Retainer", price: 3750, angle: "Arabic-language podcast format is tailor-made for Anghami's audio audience — MENA diaspora overlap is direct." },
+  { id: "careem", name: "Careem", tier: "A", industry: "Super-app (MENA)", emails: ["brand@careem.com", "partnerships@careem.com"], template: "single", deliverable: "Reel + 3 Stories", price: 2250, angle: "UAE lifestyle + comedy is exactly their rider persona. Has worked with Arabic comedy creators consistently." },
+  { id: "jahez", name: "Jahez", tier: "A", industry: "Food Delivery (Saudi/UAE)", emails: ["marketing@jahez.net", "partnerships@jahez.net"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Food content + Haraz coffee + 'feed 100 people' format = direct product match." },
+  { id: "noon", name: "noon.com", tier: "A", industry: "E-commerce (MENA)", emails: ["influencers@noon.com", "partners@noon.com"], template: "single", deliverable: "UGC 3-Pack", price: 1650, angle: "Always running creator campaigns. UGC angle keeps content on their owned channels for paid use." },
+  { id: "airalo", name: "Airalo", tier: "A", industry: "eSIM / Travel", emails: ["influencers@airalo.com", "partnerships@airalo.com"], template: "single", deliverable: "Reel + 3 Stories", price: 2250, angle: "MENA travelers + Gulf-to-abroad diaspora = their exact ICP. Story-format Airalo-on-trip content." },
+  { id: "hungerstation", name: "HungerStation", tier: "A", industry: "Food Delivery (Saudi)", emails: ["marketing@hungerstation.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Saudi food delivery — MENA food content track record applies directly." },
+  { id: "wio", name: "Wio Bank", tier: "A", industry: "Digital Bank (UAE)", emails: ["partnerships@wio.io"], template: "retainer", deliverable: "Monthly Retainer", price: 3750, angle: "Lifestyle/luxury audience match. Premium fees typical. Retainer locks in category exclusivity." },
+  { id: "halara", name: "Halara MENA", tier: "A", industry: "Fashion (MENA)", emails: ["influencer@thehalara.com"], template: "single", deliverable: "UGC 3-Pack", price: 1650, angle: "Fashion + MENA diaspora audience. Volume UGC budgets, fast close rate." },
+
+  // TIER B — US lifestyle/comedy, open to MENA creators
+  { id: "gymshark", name: "Gymshark", tier: "B", industry: "Fitness Apparel", emails: ["athletes@gymshark.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Comedy creators perform well in Gymshark's feed. Apply via Gymshark Athletes program." },
+  { id: "manscaped", name: "Manscaped", tier: "B", industry: "Grooming", emails: ["influencer@manscaped.com"], template: "ugc", deliverable: "UGC 3-Pack", price: 1650, angle: "Male lifestyle/comedy fits brand voice. Humor-in-grooming is already their tone. UGC angle = content they own." },
+  { id: "ridge", name: "Ridge Wallet", tier: "B", industry: "Accessories", emails: ["creators@ridge.com", "hello@ridge.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Minimalist wallet fits his 'everyday carry' + streetwear aesthetic. Luxury automotive content is proof." },
+  { id: "betterhelp", name: "BetterHelp", tier: "B", industry: "Mental Health / Telehealth", emails: ["partnerships@betterhelp.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "7-figure creator budget. Male mental health / lifestyle angles are their active search. Comedy tone works well." },
+  { id: "squarespace", name: "Squarespace", tier: "B", industry: "Website Builder", emails: ["sponsors@squarespace.com"], template: "single", deliverable: "Single Reel", price: 2000, angle: "Consistent flat-fee sponsor at this creator size, $2-5K range. Podcast-format creator = natural fit." },
+  { id: "raycon", name: "Raycon", tier: "B", industry: "Consumer Audio", emails: ["partnerships@raycon.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Comedy-friendly brand, always running campaigns. Audio product + podcast-format creator = direct overlap." },
+  { id: "hellofresh", name: "HelloFresh", tier: "B", industry: "Meal Kit", emails: ["creators@hellofresh.com"], template: "single", deliverable: "UGC 3-Pack", price: 1650, angle: "Food content track record + MENA family-style cooking angle. UGC = their owned channel use." },
+
+  // TIER C — Direct response, fastest close, often UGC-heavy
+  { id: "duolingo", name: "Duolingo", tier: "C", industry: "EdTech", emails: ["creators@duolingo.com"], template: "ugc", deliverable: "UGC 3-Pack", price: 1650, angle: "Arabic-speaking comedy creator = rare combo. Language-comedy angle is exactly what they're sourcing." },
+  { id: "cashapp", name: "Cash App", tier: "C", industry: "Fintech", emails: ["partnerships@cash.app"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Male lifestyle + fintech pays well. Fast decision makers, UGC packages close easily." },
+  { id: "temu", name: "Temu", tier: "C", industry: "E-commerce (US)", emails: ["creators@temu.com"], template: "ugc", deliverable: "UGC 5-Pack", price: 2550, angle: "Volume UGC budgets, $300-800 per UGC easy close. Can package 5 for $2,550 total." },
+  { id: "whop", name: "Whop", tier: "C", industry: "Creator Economy", emails: ["partnerships@whop.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Pays well for creator endorsements under 500K. Male lifestyle + comedy is their target demo." },
+  { id: "beehiiv", name: "Beehiiv", tier: "C", industry: "Newsletter Platform", emails: ["partnerships@beehiiv.com"], template: "single", deliverable: "Single Reel", price: 1500, angle: "Actively sponsoring creators. Podcast-format creator = natural newsletter adjacency." },
+];
+
+// Template functions — take influencer + brand, return {subject, body}.
+// Pulled directly from RADI-CAMPAIGN-1.md templates A/B/C with live substitution.
+function generatePitch(templateKey, inf, brand) {
+  const stats = {
+    followers: fmtNum(inf.followers),
+    engagement: `${inf.engagement}%`,
+    views: inf.avgViews ? fmtNum(inf.avgViews) + " avg views/reel" : "strong video distribution",
+  };
+  const fullName = inf.name || inf.handle;
+
+  if (templateKey === "retainer") {
+    return {
+      subject: `${fullName} x ${brand.name} — retainer proposal`,
+      body: `Hi ${brand.name} team,
+
+I manage ${fullName} (@${inf.handle}, ${stats.followers} IG). ${inf.bio ? inf.bio.split(/[.!?\n]/)[0].trim().slice(0, 120) + "." : `He's a ${inf.niche.toLowerCase()} creator`} Engagement rate sits at ${stats.engagement}, which is 2-3x the industry median for his size.
+
+His audience is a strong fit for ${brand.name}: ${brand.angle}
+
+I'd like to propose a monthly retainer: 2 reels + stories per month at $${brand.price.toLocaleString()}/mo, 1-month minimum. Content plan can focus on whatever ${brand.name} is pushing in the quarter — I'll draft a 1-page brief for month 1 if there's interest.
+
+50% on signing, 50% on first post live. Flat fee, no commission structures.
+
+Would it make sense to get on a 15-min call this week to talk scope?
+
+Best,
+[Your name]
+[DealFlow Management]`,
+    };
+  }
+
+  if (templateKey === "ugc") {
+    return {
+      subject: `${fullName} — UGC pitch for ${brand.name}`,
+      body: `Hi ${brand.name} team,
+
+I manage ${fullName} (@${inf.handle}, ${stats.followers} IG ${inf.niche.toLowerCase()} creator). His audience is a close match for your target demo — ${brand.angle}
+
+Recent 90-day performance:
+- ${stats.followers} followers
+- ${stats.engagement} engagement rate (2-3x industry median at his size)
+- ${stats.views}
+
+Rather than a feed post, I'd propose a ${brand.deliverable} at $${brand.price.toLocaleString()} — videos delivered directly to ${brand.name} for use on your own channels, paid ads, and website. No posting on his feed.
+
+Why this works:
+- You get multiple pieces of content for less than most creators charge for a single feed post
+- You own the content outright for paid use
+- Turnaround is typically 7-10 days from deposit
+
+50% on signing, 50% on delivery. Flat fee.
+
+Interested in a quick call?
+
+Best,
+[Your name]
+[DealFlow Management]`,
+    };
+  }
+
+  // "single" — default cold outbound
+  return {
+    subject: `${fullName} x ${brand.name} — collaboration`,
+    body: `Hi ${brand.name} team,
+
+Quick intro — I manage ${fullName} (@${inf.handle}, ${stats.followers} IG ${inf.niche.toLowerCase()} creator). His audience is a close match for what ${brand.name} is building: ${brand.angle}
+
+Recent 90 days:
+- ${stats.followers} followers
+- ${stats.engagement} engagement (2-3x industry median at his size)
+- ${stats.views}
+
+I'd propose a ${brand.deliverable} at $${brand.price.toLocaleString()}. Content angle can be scoped around whatever ${brand.name} is pushing this quarter. Organic usage included; paid ad rights available as an add-on.
+
+50% on signing, 50% on go-live. Flat fee, no affiliate structures.
+
+Happy to send the full media kit with the last 6 reel breakdowns.
+
+Best,
+[Your name]
+[DealFlow Management]`,
+  };
+}
+
+// Build a Gmail compose URL with pre-filled fields. Opens Gmail in a new tab
+// with To/Subject/Body pre-populated. User logs into whichever Gmail account
+// they want (e.g. their dedicated dealflow@ account) and hits Send.
+function gmailComposeUrl({ to, subject, body }) {
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: Array.isArray(to) ? to.join(",") : to,
+    su: subject,
+    body: body,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
+}
+
+// Storage key for queue state (which brands sent, replied, etc.)
+const QUEUE_STORAGE_KEY = "dealflow-outreach-queue";
+
+function OutreachQueueTab({ influencer, deals, onAddDeal, notify }) {
+  const [queueState, setQueueState] = useState({}); // { brandId: { status, sentAt, subject, body, priceOverride } }
+  const [selectedBrandId, setSelectedBrandId] = useState(null);
+  const [editingSubject, setEditingSubject] = useState("");
+  const [editingBody, setEditingBody] = useState("");
+  const [editingPrice, setEditingPrice] = useState(0);
+  const [tierFilter, setTierFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // Load persisted queue state
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await window.storage.get(QUEUE_STORAGE_KEY);
+        if (r) setQueueState(JSON.parse(r.value));
+      } catch {}
+    })();
+  }, []);
+
+  // Persist on change
+  useEffect(() => {
+    if (Object.keys(queueState).length > 0) {
+      try { window.storage.set(QUEUE_STORAGE_KEY, JSON.stringify(queueState)); } catch {}
+    }
+  }, [queueState]);
+
+  if (!influencer) {
+    return <EmptyState icon="📧" title="Select a creator" subtitle="Go to Profiles, pick a creator, then come back here to queue personalized pitches to the right brands." />;
+  }
+
+  const selectedBrand = OUTREACH_BRANDS.find(b => b.id === selectedBrandId);
+
+  // When a brand is selected, auto-draft the pitch (unless already saved)
+  useEffect(() => {
+    if (!selectedBrand) return;
+    const saved = queueState[selectedBrand.id];
+    if (saved?.subject && saved?.body) {
+      setEditingSubject(saved.subject);
+      setEditingBody(saved.body);
+      setEditingPrice(saved.priceOverride || selectedBrand.price);
+    } else {
+      const pitch = generatePitch(selectedBrand.template, influencer, selectedBrand);
+      setEditingSubject(pitch.subject);
+      setEditingBody(pitch.body);
+      setEditingPrice(selectedBrand.price);
+    }
+  }, [selectedBrandId, influencer?.id]);
+
+  const saveDraft = () => {
+    if (!selectedBrand) return;
+    setQueueState(s => ({
+      ...s,
+      [selectedBrand.id]: {
+        ...s[selectedBrand.id],
+        subject: editingSubject,
+        body: editingBody,
+        priceOverride: editingPrice,
+        status: s[selectedBrand.id]?.status || "drafted",
+        draftedAt: s[selectedBrand.id]?.draftedAt || new Date().toISOString(),
+      },
+    }));
+    notify(`Draft saved for ${selectedBrand.name}`);
+  };
+
+  const markSent = () => {
+    if (!selectedBrand) return;
+    // Save state
+    setQueueState(s => ({
+      ...s,
+      [selectedBrand.id]: {
+        ...s[selectedBrand.id],
+        subject: editingSubject,
+        body: editingBody,
+        priceOverride: editingPrice,
+        status: "sent",
+        sentAt: new Date().toISOString(),
+      },
+    }));
+    // Also push a deal into the main pipeline at "outreach" stage
+    onAddDeal({
+      influencerId: influencer.id,
+      influencerHandle: influencer.handle,
+      brandName: selectedBrand.name,
+      brandContact: selectedBrand.emails[0],
+      stage: "outreach",
+      value: editingPrice,
+      notes: `${selectedBrand.deliverable} · Tier ${selectedBrand.tier} · Queue-generated pitch`,
+      type: selectedBrand.template === "ugc" ? "UGC" : selectedBrand.template === "retainer" ? "Retainer" : "Sponsored Content",
+    });
+    notify(`✓ Marked sent — ${selectedBrand.name} added to pipeline`);
+  };
+
+  const markReplied = (brandId) => {
+    setQueueState(s => ({ ...s, [brandId]: { ...s[brandId], status: "replied", repliedAt: new Date().toISOString() } }));
+    notify("Marked as replied — move to Pipeline to negotiate");
+  };
+
+  const markLost = (brandId) => {
+    setQueueState(s => ({ ...s, [brandId]: { ...s[brandId], status: "lost" } }));
+    notify("Marked as lost", "neutral");
+  };
+
+  const openInGmail = () => {
+    if (!selectedBrand) return;
+    // Save draft before launching Gmail
+    saveDraft();
+    const url = gmailComposeUrl({
+      to: selectedBrand.emails,
+      subject: editingSubject,
+      body: editingBody,
+    });
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const copyPitch = () => {
+    navigator.clipboard.writeText(`To: ${selectedBrand.emails.join(", ")}\nSubject: ${editingSubject}\n\n${editingBody}`);
+    notify("Pitch copied to clipboard");
+  };
+
+  // Stats
+  const stats = {
+    total: OUTREACH_BRANDS.length,
+    drafted: OUTREACH_BRANDS.filter(b => queueState[b.id]?.status === "drafted").length,
+    sent: OUTREACH_BRANDS.filter(b => queueState[b.id]?.status === "sent").length,
+    replied: OUTREACH_BRANDS.filter(b => queueState[b.id]?.status === "replied").length,
+    lost: OUTREACH_BRANDS.filter(b => queueState[b.id]?.status === "lost").length,
+    potentialValue: OUTREACH_BRANDS.reduce((s, b) => s + (queueState[b.id]?.priceOverride || b.price), 0),
+    sentValue: OUTREACH_BRANDS.filter(b => ["sent", "replied"].includes(queueState[b.id]?.status)).reduce((s, b) => s + (queueState[b.id]?.priceOverride || b.price), 0),
+  };
+
+  // Filter
+  const filteredBrands = OUTREACH_BRANDS.filter(b => {
+    if (tierFilter !== "all" && b.tier !== tierFilter) return false;
+    const st = queueState[b.id]?.status || "pending";
+    if (statusFilter !== "all" && st !== statusFilter) return false;
+    return true;
+  });
+
+  const statusColor = (st) => ({
+    pending: T.textDim,
+    drafted: T.amber,
+    sent: T.blue,
+    replied: T.green,
+    lost: T.red,
+  })[st || "pending"] || T.textDim;
+
+  const statusLabel = (st) => ({
+    pending: "Not Started",
+    drafted: "Draft Saved",
+    sent: "Sent",
+    replied: "Replied",
+    lost: "Lost",
+  })[st || "pending"] || "Not Started";
+
+  const tierColor = (tier) => tier === "A" ? T.green : tier === "B" ? T.amber : T.blue;
+
+  return (
+    <div style={{ animation: "fadeUp 0.4s cubic-bezier(0.16,1,0.3,1)" }}>
+      <SectionHeader
+        title="📧 Outreach Queue"
+        subtitle={`${OUTREACH_BRANDS.length} tiered brands for @${influencer.handle} · Your $4-5K/week channel`}
+      />
+
+      {/* Quick-start instructions — critical context for actually making this work */}
+      <Card animate style={{ marginBottom: 16, padding: 16, border: `1px solid ${T.accentBorder}`, background: T.accentDim }}>
+        <h3 style={{ fontSize: 14, fontWeight: 800, color: T.white, margin: "0 0 8px" }}>🎯 How to hit $5K this week</h3>
+        <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: T.text, lineHeight: 1.7 }}>
+          <li><strong>Space it out.</strong> Send 1-2 pitches/day, not all at once. Mass-send = Gmail spam folder.</li>
+          <li><strong>Start with Tier A (green).</strong> MENA brands reply 2-3x faster than US.</li>
+          <li><strong>Click a brand → review the draft → personalize the [Your name] + any angle tweaks.</strong></li>
+          <li><strong>Click "📧 Open in Gmail" → log into your dealflow@ Gmail in that tab → hit Send.</strong></li>
+          <li><strong>Click "Mark Sent" here</strong> — auto-creates a deal in Pipeline at Outreach stage.</li>
+          <li><strong>Follow up at day 3, then day 7.</strong> No reply by day 14 = Mark Lost.</li>
+        </ol>
+      </Card>
+
+      {/* Stats row */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8, marginBottom: 16 }}>
+        {[
+          { label: "Total", value: stats.total, color: T.white },
+          { label: "Drafted", value: stats.drafted, color: T.amber },
+          { label: "Sent", value: stats.sent, color: T.blue },
+          { label: "Replied", value: stats.replied, color: T.green },
+          { label: "Lost", value: stats.lost, color: T.red },
+          { label: "Sent Value", value: fmtMoney(stats.sentValue), color: T.green, mono: true },
+          { label: "Total Potential", value: fmtMoney(stats.potentialValue), color: T.accent, mono: true },
+        ].map((s, i) => (
+          <Card key={i} style={{ textAlign: "center", padding: 12 }}>
+            <div style={{ fontSize: s.mono ? 16 : 22, fontWeight: 900, color: s.color, fontFamily: T.mono, letterSpacing: "-0.02em" }}>{s.value}</div>
+            <div style={{ fontSize: 9, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.06em", marginTop: 2 }}>{s.label}</div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 4 }}>
+          {["all", "A", "B", "C"].map(t => (
+            <button key={t} onClick={() => setTierFilter(t)} style={{
+              padding: "5px 12px", borderRadius: T.radiusXs,
+              border: `1px solid ${tierFilter === t ? T.accent : T.border}`,
+              background: tierFilter === t ? T.accentDim : "transparent",
+              color: tierFilter === t ? T.white : T.textMuted,
+              fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: T.font,
+            }}>{t === "all" ? "All Tiers" : `Tier ${t}`}</button>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 4 }}>
+          {[["all", "All"], ["pending", "Not Started"], ["drafted", "Draft"], ["sent", "Sent"], ["replied", "Replied"]].map(([v, l]) => (
+            <button key={v} onClick={() => setStatusFilter(v)} style={{
+              padding: "5px 12px", borderRadius: T.radiusXs,
+              border: `1px solid ${statusFilter === v ? T.accent : T.border}`,
+              background: statusFilter === v ? T.accentDim : "transparent",
+              color: statusFilter === v ? T.white : T.textMuted,
+              fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: T.font,
+            }}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: 14, alignItems: "flex-start" }}>
+        {/* LEFT: Brand list */}
+        <Card animate style={{ padding: 12, maxHeight: "70vh", overflowY: "auto" }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 }}>
+            Brands ({filteredBrands.length})
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            {filteredBrands.map(brand => {
+              const q = queueState[brand.id];
+              const st = q?.status || "pending";
+              const active = selectedBrandId === brand.id;
+              return (
+                <button key={brand.id} onClick={() => setSelectedBrandId(brand.id)} style={{
+                  textAlign: "left", padding: "10px 12px", borderRadius: T.radiusXs,
+                  border: `1px solid ${active ? T.accent : T.border}`,
+                  background: active ? T.accentDim : "transparent",
+                  cursor: "pointer", fontFamily: T.font,
+                  transition: "all 0.2s ease",
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <span style={{
+                        fontSize: 9, fontWeight: 800, padding: "2px 6px",
+                        borderRadius: 4, background: `${tierColor(brand.tier)}22`,
+                        color: tierColor(brand.tier), letterSpacing: "0.05em",
+                      }}>T{brand.tier}</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: T.white, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{brand.name}</span>
+                    </div>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: T.green, fontFamily: T.mono }}>{fmtMoney(q?.priceOverride || brand.price)}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 10, color: T.textDim, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{brand.deliverable}</span>
+                    <span style={{ fontSize: 9, fontWeight: 700, color: statusColor(st), whiteSpace: "nowrap" }}>● {statusLabel(st)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        {/* RIGHT: Draft editor */}
+        <Card animate style={{ padding: 16, minHeight: 400 }}>
+          {!selectedBrand ? (
+            <div style={{ textAlign: "center", padding: "60px 20px", color: T.textMuted }}>
+              <div style={{ fontSize: 42, marginBottom: 10 }}>👈</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: T.text, marginBottom: 4 }}>Pick a brand to draft a pitch</div>
+              <div style={{ fontSize: 12 }}>Start with Tier A (green) — highest close rate.</div>
+            </div>
+          ) : (
+            <>
+              {/* Brand header */}
+              <div style={{ marginBottom: 14, paddingBottom: 14, borderBottom: `1px solid ${T.border}` }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: T.white }}>{selectedBrand.name}</h3>
+                  <span style={{
+                    fontSize: 10, fontWeight: 800, padding: "3px 8px",
+                    borderRadius: 4, background: `${tierColor(selectedBrand.tier)}22`,
+                    color: tierColor(selectedBrand.tier),
+                  }}>TIER {selectedBrand.tier}</span>
+                </div>
+                <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 6 }}>{selectedBrand.industry}</div>
+                <div style={{ fontSize: 11, color: T.textDim, fontStyle: "italic", lineHeight: 1.5, padding: "8px 10px", background: "rgba(255,255,255,0.02)", borderRadius: T.radiusXs, borderLeft: `2px solid ${T.accent}` }}>
+                  <strong style={{ color: T.accent, fontStyle: "normal" }}>Pitch angle:</strong> {selectedBrand.angle}
+                </div>
+              </div>
+
+              {/* Target deliverable + price */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
+                <div>
+                  <label style={{ fontSize: 10, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 4 }}>Target Deliverable</label>
+                  <div style={{ padding: "9px 13px", borderRadius: T.radiusXs, background: "rgba(255,255,255,0.04)", border: `1px solid ${T.border}`, color: T.white, fontSize: 13, fontWeight: 600 }}>
+                    {selectedBrand.deliverable}
+                  </div>
+                </div>
+                <Input label="Target Price ($)" type="number" value={String(editingPrice)} onChange={v => setEditingPrice(parseInt(v) || 0)} />
+              </div>
+
+              {/* Recipients */}
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ fontSize: 10, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 4 }}>To ({selectedBrand.emails.length} address{selectedBrand.emails.length > 1 ? "es" : ""})</label>
+                <div style={{ padding: "8px 12px", borderRadius: T.radiusXs, background: "rgba(255,255,255,0.03)", border: `1px solid ${T.border}`, fontSize: 12, color: T.accent, fontFamily: T.mono, wordBreak: "break-all" }}>
+                  {selectedBrand.emails.join(", ")}
+                </div>
+              </div>
+
+              {/* Subject */}
+              <div style={{ marginBottom: 12 }}>
+                <Input label="Subject" value={editingSubject} onChange={setEditingSubject} />
+              </div>
+
+              {/* Body */}
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ fontSize: 10, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: 4 }}>Pitch Body — edit freely before sending</label>
+                <textarea value={editingBody} onChange={e => setEditingBody(e.target.value)} style={{
+                  width: "100%", minHeight: 300, padding: "10px 12px", borderRadius: T.radiusXs,
+                  background: "rgba(0,0,0,0.25)", border: `1px solid ${T.border}`,
+                  color: T.white, fontSize: 12, fontFamily: T.mono, lineHeight: 1.5, resize: "vertical", outline: "none",
+                }} />
+              </div>
+
+              {/* Action bar */}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", paddingTop: 14, borderTop: `1px solid ${T.border}` }}>
+                <Btn variant="primary" onClick={openInGmail}>📧 Open in Gmail</Btn>
+                <Btn variant="secondary" size="sm" onClick={copyPitch}>⎘ Copy</Btn>
+                <Btn variant="secondary" size="sm" onClick={saveDraft}>💾 Save Draft</Btn>
+                <div style={{ flex: 1 }} />
+                <Btn variant="success" size="sm" onClick={markSent}>✓ Mark Sent</Btn>
+                {queueState[selectedBrand.id]?.status === "sent" && (
+                  <Btn variant="success" size="sm" onClick={() => markReplied(selectedBrand.id)}>💬 Replied</Btn>
+                )}
+                <Btn variant="ghost" size="sm" onClick={() => markLost(selectedBrand.id)}>✕ Lost</Btn>
+              </div>
+
+              {/* Status timeline */}
+              {queueState[selectedBrand.id]?.sentAt && (
+                <div style={{ marginTop: 14, padding: 10, background: "rgba(255,255,255,0.02)", borderRadius: T.radiusXs, border: `1px solid ${T.border}`, fontSize: 11, color: T.textDim, fontFamily: T.mono }}>
+                  Sent {fmtDate(queueState[selectedBrand.id].sentAt)}
+                  {queueState[selectedBrand.id].repliedAt && ` · Replied ${fmtDate(queueState[selectedBrand.id].repliedAt)}`}
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
